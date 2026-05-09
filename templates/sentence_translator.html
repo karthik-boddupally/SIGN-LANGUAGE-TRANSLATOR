@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SignAR — Sentence Translator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#050810; --surface:#0d1117; --card:#111827; --border:#1e2d40;
+    --accent:#00e5ff; --accent2:#7c3aed; --accent3:#10b981;
+    --warn:#f59e0b; --danger:#ef4444; --text:#e2e8f0; --muted:#64748b;
+  }
+  * { margin:0;padding:0;box-sizing:border-box; }
+  body { background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;min-height:100vh;overflow-x:hidden; }
+  body::before {
+    content:'';position:fixed;inset:0;
+    background-image:linear-gradient(rgba(0,229,255,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,229,255,0.03) 1px,transparent 1px);
+    background-size:60px 60px;pointer-events:none;z-index:0;
+  }
+  .orb { position:fixed;border-radius:50%;filter:blur(80px);pointer-events:none;z-index:0; }
+  .orb1 { width:400px;height:400px;background:rgba(124,58,237,0.07);top:-100px;right:-100px; }
+  .orb2 { width:350px;height:350px;background:rgba(16,185,129,0.05);bottom:-100px;left:-80px; }
+  
+  header {
+    display:flex;align-items:center;justify-content:space-between;
+    padding:24px 40px;border-bottom:1px solid var(--border);position:relative;z-index:10;
+  }
+  .logo { display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--text); }
+  .logo-icon { width:40px;height:40px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px; }
+  .logo-text { font-size:1.4rem;font-weight:800; }
+  .logo-text span { color:var(--accent); }
+  .back-btn { display:flex;align-items:center;gap:8px;background:transparent;border:1px solid var(--border);color:var(--muted);padding:8px 18px;border-radius:8px;cursor:pointer;font-family:'Space Mono',monospace;font-size:0.8rem;text-decoration:none;transition:all 0.2s; }
+  .back-btn:hover { border-color:var(--accent);color:var(--accent); }
+
+  .container { position:relative;z-index:1;max-width:960px;margin:0 auto;padding:48px 24px; }
+  .page-badge { display:inline-flex;align-items:center;gap:6px;background:rgba(124,58,237,0.1);border:1px solid rgba(124,58,237,0.2);color:#a78bfa;padding:5px 14px;border-radius:100px;font-size:0.7rem;font-family:'Space Mono',monospace;letter-spacing:2px;margin-bottom:16px; }
+  .page-header { margin-bottom:40px; }
+  .page-header h1 { font-size:2.8rem;font-weight:800;letter-spacing:-1.5px;margin-bottom:8px; }
+  .page-header p { color:var(--muted);font-size:0.95rem;line-height:1.7; }
+
+  /* Mode tabs */
+  .mode-tabs {
+    display:flex;gap:8px;margin-bottom:32px;
+    background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:6px;
+  }
+  .mode-tab {
+    flex:1;padding:14px 20px;border-radius:10px;border:none;cursor:pointer;font-family:'Syne',sans-serif;
+    font-weight:700;font-size:0.9rem;transition:all 0.2s;text-align:center;
+    background:transparent;color:var(--muted);
+  }
+  .mode-tab.active { background:var(--card);color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,0.3); }
+  .mode-tab.train.active { color:#a78bfa; }
+  .mode-tab.test.active { color:var(--accent3); }
+
+  .tab-pane { display:none; }
+  .tab-pane.active { display:block; }
+
+  /* Cards */
+  .card { background:var(--card);border:1px solid var(--border);border-radius:20px;padding:32px;margin-bottom:20px;position:relative;overflow:hidden; }
+  .card::before { content:'';position:absolute;top:0;left:0;right:0;height:2px; }
+  .train-card::before { background:linear-gradient(90deg,#7c3aed,transparent); }
+  .test-card::before { background:linear-gradient(90deg,var(--accent3),transparent); }
+
+  .card-header { display:flex;align-items:center;gap:12px;margin-bottom:24px; }
+  .card-icon { width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px; }
+  .train-icon { background:rgba(124,58,237,0.1);border:1px solid rgba(124,58,237,0.2); }
+  .test-icon { background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.2); }
+  .card-title { font-size:1.2rem;font-weight:800; }
+  .card-sub { font-size:0.82rem;color:var(--muted);margin-top:2px; }
+
+  /* Sentence input area */
+  .sentence-list { margin-bottom:20px; }
+  .sentence-item {
+    display:flex;align-items:center;gap:10px;background:var(--surface);
+    border:1px solid var(--border);border-radius:10px;padding:12px 16px;margin-bottom:8px;
+    animation: slideIn 0.2s ease;
+  }
+  @keyframes slideIn { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:translateY(0)} }
+  .s-num { width:24px;height:24px;background:rgba(124,58,237,0.15);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;color:#a78bfa;font-weight:700;flex-shrink:0; }
+  .s-text { flex:1;font-size:0.9rem; }
+  .s-badge { background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.2);color:var(--accent3);font-size:0.65rem;padding:2px 8px;border-radius:100px;font-family:'Space Mono',monospace; }
+  .s-badge.pending { background:rgba(245,158,11,0.1);border-color:rgba(245,158,11,0.2);color:var(--warn); }
+  .s-del { background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:16px;padding:4px;transition:color 0.2s;flex-shrink:0; }
+  .s-del:hover { color:var(--danger); }
+  .add-row { display:flex;gap:10px;margin-bottom:8px; }
+  .sentence-input {
+    flex:1;background:var(--surface);border:1px solid var(--border);border-radius:10px;
+    padding:12px 16px;color:var(--text);font-family:'Syne',sans-serif;font-size:0.9rem;
+    outline:none;transition:border-color 0.2s;
+  }
+  .sentence-input:focus { border-color:#7c3aed; }
+  .sentence-input::placeholder { color:var(--muted); }
+
+  /* Buttons */
+  .btn { display:inline-flex;align-items:center;gap:8px;padding:13px 28px;border-radius:10px;border:none;cursor:pointer;font-family:'Syne',sans-serif;font-weight:700;font-size:0.9rem;transition:all 0.2s;text-decoration:none; }
+  .btn-add { background:rgba(124,58,237,0.15);border:1px solid rgba(124,58,237,0.3);color:#a78bfa; }
+  .btn-add:hover { background:rgba(124,58,237,0.25); }
+  .btn-collect { background:linear-gradient(135deg,#7c3aed,#6d28d9);color:#fff; }
+  .btn-collect:hover { transform:translateY(-1px);box-shadow:0 8px 25px rgba(124,58,237,0.3); }
+  .btn-train { background:linear-gradient(135deg,var(--warn),#d97706);color:#000; }
+  .btn-train:hover { transform:translateY(-1px);box-shadow:0 8px 25px rgba(245,158,11,0.3); }
+  .btn-launch-test { background:linear-gradient(135deg,var(--accent3),#059669);color:#fff; }
+  .btn-launch-test:hover { transform:translateY(-1px);box-shadow:0 8px 25px rgba(16,185,129,0.3); }
+  .btn-secondary { background:transparent;border:1px solid var(--border);color:var(--muted); }
+  .btn-secondary:hover { border-color:var(--accent);color:var(--accent); }
+  .btn:disabled { opacity:0.4;cursor:not-allowed;transform:none!important; }
+
+  .action-row { display:flex;gap:12px;flex-wrap:wrap;margin-top:16px; }
+
+  /* Training log */
+  .training-log {
+    background:var(--surface);border:1px solid var(--border);border-radius:12px;
+    padding:16px;height:220px;overflow-y:auto;font-family:'Space Mono',monospace;
+    font-size:0.75rem;color:var(--muted);line-height:1.6;display:none;margin-top:16px;
+  }
+  .training-log.show { display:block; }
+  .log-line { padding:2px 0; }
+  .log-line.epoch { color:var(--accent); }
+  .log-line.done { color:var(--accent3); font-weight:700; }
+  .log-line.err { color:var(--danger); }
+
+  /* Progress */
+  .training-progress {
+    background:var(--border);border-radius:3px;height:4px;overflow:hidden;margin-top:12px;display:none;
+  }
+  .training-progress.show { display:block; }
+  .training-progress-bar {
+    height:100%;background:linear-gradient(90deg,#7c3aed,var(--warn));
+    border-radius:3px;width:0%;transition:width 0.5s;animation:progAnim 2s linear infinite;
+  }
+  @keyframes progAnim { 0%{background-position:0%} 100%{background-position:200%} }
+
+  /* Trained sentences panel */
+  .trained-panel { background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px;margin-bottom:20px; }
+  .trained-header { display:flex;align-items:center;justify-content:space-between;margin-bottom:16px; }
+  .trained-title { font-weight:700;font-size:0.95rem;display:flex;align-items:center;gap:8px; }
+  .trained-count { background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.2);color:var(--accent3);padding:3px 10px;border-radius:100px;font-size:0.7rem;font-family:'Space Mono',monospace; }
+  .trained-list { display:flex;flex-direction:column;gap:8px;max-height:200px;overflow-y:auto; }
+  .trained-item { background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 14px;font-size:0.85rem;display:flex;align-items:center;gap:10px; }
+  .trained-item .ti-icon { font-size:16px; }
+  .trained-item .ti-text { flex:1; }
+  .trained-item .ti-meta { font-size:0.7rem;color:var(--muted);font-family:'Space Mono',monospace; }
+
+  /* Unknown gesture area (test mode) */
+  .unknown-card {
+    background:rgba(245,158,11,0.05);border:1px solid rgba(245,158,11,0.2);
+    border-radius:14px;padding:24px;text-align:center;display:none;margin-top:20px;
+  }
+  .unknown-card.show { display:block;animation:slideIn 0.3s ease; }
+  .unknown-emoji { font-size:48px;display:block;margin-bottom:12px; }
+  .unknown-title { font-size:1.2rem;font-weight:800;color:var(--warn);margin-bottom:8px; }
+  .unknown-desc { color:var(--muted);font-size:0.85rem;margin-bottom:20px; }
+
+  /* Accuracy badge */
+  .acc-badge { background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.2);border-radius:10px;padding:12px 20px;display:inline-flex;align-items:center;gap:10px; }
+  .acc-value { font-size:1.8rem;font-weight:800;color:var(--accent3); }
+  .acc-label { font-size:0.75rem;color:var(--muted);font-family:'Space Mono',monospace; }
+
+  /* Info box */
+  .info-box { background:rgba(0,229,255,0.05);border:1px solid rgba(0,229,255,0.15);border-radius:10px;padding:14px 18px;font-size:0.82rem;line-height:1.6;color:var(--muted);margin-top:16px; }
+  .info-box strong { color:var(--accent); }
+
+  /* Sentence item — edit/delete actions */
+  .s-actions { display:flex;gap:6px;flex-shrink:0; }
+  .s-edit { background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:15px;padding:4px 6px;border-radius:6px;transition:all 0.2s; }
+  .s-edit:hover { color:var(--accent);background:rgba(0,229,255,0.08); }
+  .s-del { background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:15px;padding:4px 6px;border-radius:6px;transition:all 0.2s; }
+  .s-del:hover { color:var(--danger);background:rgba(239,68,68,0.08); }
+  .s-samples { font-size:0.65rem;color:var(--muted);font-family:'Space Mono',monospace;background:var(--card);border:1px solid var(--border);padding:2px 8px;border-radius:100px;flex-shrink:0; }
+
+  /* Edit modal */
+  .modal-overlay { position:fixed;inset:0;background:rgba(0,0,0,0.7);backdrop-filter:blur(4px);z-index:200;display:none;align-items:center;justify-content:center; }
+  .modal-overlay.show { display:flex; }
+  .modal { background:var(--card);border:1px solid var(--border);border-radius:20px;padding:32px;width:min(480px,90vw);position:relative; }
+  .modal::before { content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:20px 20px 0 0; }
+  .modal-title { font-size:1.1rem;font-weight:800;margin-bottom:6px; }
+  .modal-sub { font-size:0.82rem;color:var(--muted);margin-bottom:20px; }
+  .modal-actions { display:flex;gap:10px;margin-top:20px;justify-content:flex-end; }
+  .btn-cancel { background:transparent;border:1px solid var(--border);color:var(--muted);padding:10px 20px;border-radius:8px;cursor:pointer;font-family:'Syne',sans-serif;font-weight:600; }
+  .btn-save { background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;padding:10px 20px;border-radius:8px;cursor:pointer;font-family:'Syne',sans-serif;font-weight:700;border:none; }
+  .btn-delete-confirm { background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);color:var(--danger);padding:10px 20px;border-radius:8px;cursor:pointer;font-family:'Syne',sans-serif;font-weight:700; }
+
+  /* Confidence meter */
+  .conf-meter-wrap { margin-top:16px; }
+  .conf-label { font-size:0.75rem;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:6px;display:flex;justify-content:space-between; }
+  .conf-bar-bg { background:var(--border);border-radius:100px;height:10px;overflow:hidden; }
+  .conf-bar { height:100%;border-radius:100px;transition:width 0.4s ease,background 0.4s; }
+
+  /* Toast */
+  .toast { position:fixed;bottom:32px;right:32px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 24px;font-size:0.9rem;z-index:100;display:none;box-shadow:0 8px 30px rgba(0,0,0,0.5);max-width:400px; }
+  .toast.show { display:flex;align-items:flex-start;gap:12px;animation:toastIn 0.3s ease; }
+  .toast.success { border-color:rgba(16,185,129,0.4);background:rgba(16,185,129,0.05); }
+  .toast.error { border-color:rgba(239,68,68,0.4);background:rgba(239,68,68,0.05); }
+  .toast.info { border-color:rgba(0,229,255,0.3);background:rgba(0,229,255,0.05); }
+  @keyframes toastIn { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+</style>
+</head>
+<body>
+<div class="orb orb1"></div>
+<div class="orb orb2"></div>
+
+<header>
+  <a class="logo" href="/"><div class="logo-icon">🤟</div><div class="logo-text">Sign<span>AR</span></div></a>
+  <a href="/dashboard" class="back-btn">← Dashboard</a>
+</header>
+
+<div class="container">
+  <div class="page-header">
+    <div class="page-badge">MODE 02 — SENTENCE TRANSLATOR</div>
+    <h1>Sentence Translator</h1>
+    <p>Train custom gesture → sentence mappings or test your trained model for real-time recognition.</p>
+  </div>
+
+  <!-- Mode Tabs -->
+  <div class="mode-tabs">
+    <button class="mode-tab train active" onclick="switchTab('train')">🧠 Train New Gesture</button>
+    <button class="mode-tab test" onclick="switchTab('test')">🧪 Test / Recognize</button>
+  </div>
+
+  <!-- TRAIN TAB -->
+  <div class="tab-pane active" id="tab-train">
+
+    <!-- Step 1: Add sentences -->
+    <div class="card train-card">
+      <div class="card-header">
+        <div class="card-icon train-icon">📝</div>
+        <div>
+          <div class="card-title">Step 1 — Add Your Sentences</div>
+          <div class="card-sub">Enter sentences you want to teach. Each needs a unique hand gesture.</div>
+        </div>
+      </div>
+
+      <div class="sentence-list" id="sentenceList"></div>
+
+      <div class="add-row">
+        <input class="sentence-input" id="newSentenceInput" placeholder='e.g. "Hello, how are you?"'
+          onkeydown="if(event.key==='Enter') addSentence()">
+        <button class="btn btn-add" onclick="addSentence()">+ Add</button>
+      </div>
+
+      <div class="info-box" style="margin-top:12px">
+        <strong>Tip:</strong> Add 2–10 distinct sentences. Each sentence needs its own unique gesture. More samples per sentence = better accuracy.
+      </div>
+    </div>
+
+    <!-- Step 2: Collect samples -->
+    <div class="card train-card">
+      <div class="card-header">
+        <div class="card-icon train-icon">🎥</div>
+        <div>
+          <div class="card-title">Step 2 — Record Gesture Samples</div>
+          <div class="card-sub">A camera window will open. Show your gesture 8 times for each sentence.</div>
+        </div>
+      </div>
+      <p style="color:var(--muted);font-size:0.85rem;line-height:1.7;margin-bottom:20px">
+        For each sentence, a camera window opens. Press <strong style="color:#a78bfa">R</strong> to start recording your gesture, then press <strong style="color:#a78bfa">SPACE</strong> when done. Repeat 8 times. The system collects the hand landmark sequences as training data.
+      </p>
+      <div class="action-row">
+        <button class="btn btn-collect" id="collectBtn" onclick="startCollection()">
+          🎥 Start Recording Gestures
+        </button>
+      </div>
+      <div id="collectStatus" style="margin-top:12px;font-size:0.82rem;color:var(--muted);display:none"></div>
+    </div>
+
+    <!-- Step 3: Train -->
+    <div class="card train-card">
+      <div class="card-header">
+        <div class="card-icon train-icon">⚡</div>
+        <div>
+          <div class="card-title">Step 3 — Train the Model</div>
+          <div class="card-sub">LSTM neural network trains on your collected samples. Takes 1–3 minutes.</div>
+        </div>
+      </div>
+
+      <!-- Live data summary -->
+      <div id="dataSummary" style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:16px;font-size:0.85rem;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+          <strong style="color:var(--muted);font-family:'Space Mono',monospace;font-size:0.75rem;letter-spacing:1px;">📊 COLLECTED DATA</strong>
+          <button onclick="refreshDataSummary()" style="background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:0.75rem;font-family:'Space Mono',monospace;">↻ Refresh</button>
+        </div>
+        <div id="dataSummaryContent" style="color:var(--muted);">Checking...</div>
+      </div>
+
+      <div class="action-row">
+        <button class="btn btn-train" id="trainBtn" onclick="startTraining()">
+          ⚡ Train Model
+        </button>
+        <button class="btn btn-secondary" onclick="checkTrainStatus()">↻ Check Status</button>
+      </div>
+
+      <div class="training-progress" id="trainProgress">
+        <div class="training-progress-bar" id="trainProgressBar" style="width:100%"></div>
+      </div>
+      <div class="training-log" id="trainingLog"></div>
+
+      <div id="trainResult" style="margin-top:16px;display:none"></div>
+    </div>
+
+  </div>
+
+  <!-- TEST TAB -->
+  <div class="tab-pane" id="tab-test">
+
+    <!-- Model status -->
+    <div class="card test-card" id="modelStatusCard">
+      <div class="card-header">
+        <div class="card-icon test-icon">🤖</div>
+        <div>
+          <div class="card-title">Model Status</div>
+          <div class="card-sub" id="modelStatusSub">Checking trained model...</div>
+        </div>
+      </div>
+      <div id="modelStatusContent">
+        <div style="color:var(--muted);font-size:0.85rem">Loading...</div>
+      </div>
+    </div>
+
+    <!-- Trained sentences -->
+    <div class="trained-panel" id="trainedPanel" style="display:none">
+      <div class="trained-header">
+        <div class="trained-title">💬 Trained Sentences <span class="trained-count" id="trainedCount">0</span></div>
+      </div>
+      <div class="trained-list" id="trainedList"></div>
+    </div>
+
+    <!-- Launch recognizer -->
+    <div class="card test-card">
+      <div class="card-header">
+        <div class="card-icon test-icon">🚀</div>
+        <div>
+          <div class="card-title">Launch Sentence Recognizer</div>
+          <div class="card-sub">Opens a camera window that recognizes gestures and speaks sentences aloud.</div>
+        </div>
+      </div>
+      <p style="color:var(--muted);font-size:0.85rem;line-height:1.7;margin-bottom:20px">
+        Show your trained gesture to the camera. The AI will recognize it and display + speak the corresponding sentence. If the gesture is unknown, it will ask you to label it.
+      </p>
+      <div class="action-row">
+        <button class="btn btn-launch-test" id="launchTestBtn" onclick="launchTest()">
+          🚀 Launch Sentence Recognizer
+        </button>
+      </div>
+      <div id="testStatus" style="margin-top:12px;font-size:0.82rem;color:var(--muted);display:none"></div>
+    </div>
+
+    <!-- Confidence meter (live polling) -->
+    <div class="card test-card" id="confCard" style="display:none">
+      <div class="card-header">
+        <div class="card-icon test-icon">📊</div>
+        <div>
+          <div class="card-title">Confidence Meter</div>
+          <div class="card-sub">Live confidence scores from the recognizer session</div>
+        </div>
+      </div>
+      <div id="confMeters"></div>
+      <div style="margin-top:12px;font-size:0.75rem;color:var(--muted);font-family:'Space Mono',monospace" id="confLastSentence"></div>
+    </div>
+
+    <!-- Unknown gesture handler (simulated UI) -->
+    <div class="unknown-card" id="unknownCard">
+      <span class="unknown-emoji">🤔</span>
+      <div class="unknown-title">OOPS!! I don't know this gesture</div>
+      <div class="unknown-desc">Let me know the sentence for this sign, and I'll learn it!</div>
+      <div class="add-row" style="max-width:480px;margin:0 auto">
+        <input class="sentence-input" id="unknownSentenceInput" placeholder="Enter the sentence for this gesture...">
+        <button class="btn btn-collect" onclick="teachUnknown()">Teach Me!</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- Edit sentence modal -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <div class="modal-title">✏️ Edit Sentence</div>
+    <div class="modal-sub">Rename this sentence. Existing recorded samples will be re-labelled automatically.</div>
+    <input class="sentence-input" id="editInput" placeholder="Enter new sentence text..."
+           onkeydown="if(event.key==='Enter') saveEdit()">
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeEditModal()">Cancel</button>
+      <button class="btn-save" onclick="saveEdit()">Save Changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete confirm modal -->
+<div class="modal-overlay" id="deleteModal">
+  <div class="modal">
+    <div class="modal-title">🗑️ Delete Sentence</div>
+    <div class="modal-sub" id="deleteModalSub">This will remove the sentence and all its recorded samples permanently.</div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeDeleteModal()">Cancel</button>
+      <button class="btn-delete-confirm" onclick="confirmDelete()">Yes, Delete</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let sentences = [];
+let sampleCounts = {};   // { "sentence text": number_of_samples }
+let editingIndex = null;
+let deletingIndex = null;
+let trainingInterval = null;
+let confPollInterval = null;
+
+// ── Tab switching ──────────────────────────────────
+function switchTab(tab) {
+  document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelector(`.mode-tab.${tab}`).classList.add('active');
+  document.getElementById(`tab-${tab}`).classList.add('active');
+  if (tab === 'test') loadModelStatus();
+}
+
+// ── Load recorded sample counts from backend ───────
+async function loadSampleCounts() {
+  try {
+    const r = await fetch('/api/sentences/list');
+    const d = await r.json();
+    sampleCounts = {};
+    if (d.sample_counts) {
+      Object.entries(d.sample_counts).forEach(([s, c]) => { sampleCounts[s] = c; });
+    }
+    // Merge any recorded sentences not yet in local list
+    if (d.sentences) {
+      d.sentences.forEach(s => { if (!sentences.includes(s)) sentences.push(s); });
+    }
+    renderSentences();
+  } catch(e) {}
+}
+
+// ── Sentence management ────────────────────────────
+function renderSentences() {
+  const list = document.getElementById('sentenceList');
+  if (sentences.length === 0) {
+    list.innerHTML = `<div style="text-align:center;padding:20px;color:var(--muted);font-size:0.85rem">No sentences added yet. Add some above!</div>`;
+    return;
+  }
+  list.innerHTML = sentences.map((s, i) => {
+    const count = sampleCounts[s] || 0;
+    const hasData = count > 0;
+    return `
+    <div class="sentence-item" id="sitem-${i}">
+      <div class="s-num">${i+1}</div>
+      <div class="s-text">${s}</div>
+      ${hasData
+        ? `<span class="s-samples">${count} sample${count!==1?'s':''}</span>`
+        : `<div class="s-badge pending">NO DATA</div>`}
+      <div class="s-actions">
+        <button class="s-edit" title="Rename" onclick="openEditModal(${i})">✏️</button>
+        <button class="s-del"  title="Delete" onclick="openDeleteModal(${i})">🗑️</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function addSentence() {
+  const inp = document.getElementById('newSentenceInput');
+  const val = inp.value.trim();
+  if (!val) { showToast('error', 'Please enter a sentence first.'); return; }
+  if (sentences.map(s=>s.toLowerCase()).includes(val.toLowerCase())) {
+    showToast('error', 'This sentence is already added.');
+    return;
+  }
+  sentences.push(val);
+  inp.value = '';
+  renderSentences();
+  showToast('info', `Added: "${val}"`);
+}
+
+// ── Edit modal ─────────────────────────────────────
+function openEditModal(i) {
+  editingIndex = i;
+  document.getElementById('editInput').value = sentences[i];
+  document.getElementById('editModal').classList.add('show');
+  setTimeout(() => document.getElementById('editInput').focus(), 100);
+}
+function closeEditModal() {
+  document.getElementById('editModal').classList.remove('show');
+  editingIndex = null;
+}
+async function saveEdit() {
+  const newVal = document.getElementById('editInput').value.trim();
+  if (!newVal) { showToast('error', 'Sentence cannot be empty.'); return; }
+  if (editingIndex === null) return;
+  const oldVal = sentences[editingIndex];
+  if (newVal === oldVal) { closeEditModal(); return; }
+  if (sentences.some((s,i) => s.toLowerCase()===newVal.toLowerCase() && i!==editingIndex)) {
+    showToast('error', 'Another sentence with this name already exists.'); return;
+  }
+
+  // If old sentence has recorded data, rename it in the pkl
+  if (sampleCounts[oldVal] > 0) {
+    try {
+      const r = await fetch('/api/sentences/rename', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ old: oldVal, new: newVal })
+      });
+      const d = await r.json();
+      if (d.status !== 'ok') { showToast('error', d.message); return; }
+      sampleCounts[newVal] = sampleCounts[oldVal];
+      delete sampleCounts[oldVal];
+      showToast('success', `Renamed & updated ${sampleCounts[newVal]} samples ✓`);
+    } catch(e) { showToast('error', 'Error renaming: ' + e.message); return; }
+  }
+
+  sentences[editingIndex] = newVal;
+  closeEditModal();
+  renderSentences();
+}
+
+// ── Delete modal ───────────────────────────────────
+function openDeleteModal(i) {
+  deletingIndex = i;
+  const s = sentences[i];
+  const count = sampleCounts[s] || 0;
+  document.getElementById('deleteModalSub').innerHTML =
+    `Delete <strong>"${s}"</strong>?` +
+    (count > 0 ? ` This will also remove <strong>${count} recorded sample${count!==1?'s':''}</strong>.` : ' (No recorded samples to remove.)');
+  document.getElementById('deleteModal').classList.add('show');
+}
+function closeDeleteModal() {
+  document.getElementById('deleteModal').classList.remove('show');
+  deletingIndex = null;
+}
+async function confirmDelete() {
+  if (deletingIndex === null) return;
+  const s = sentences[deletingIndex];
+
+  if (sampleCounts[s] > 0) {
+    try {
+      const r = await fetch('/api/sentences/delete', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ sentence: s })
+      });
+      const d = await r.json();
+      if (d.status !== 'ok') { showToast('error', d.message); return; }
+      delete sampleCounts[s];
+      showToast('success', `Deleted "${s}" and all its samples ✓`);
+    } catch(e) { showToast('error', 'Error deleting: ' + e.message); return; }
+  } else {
+    showToast('info', `Removed "${s}"`);
+  }
+
+  sentences.splice(deletingIndex, 1);
+  closeDeleteModal();
+  renderSentences();
+  refreshDataSummary();
+}
+
+// ── Collection ─────────────────────────────────────
+async function startCollection() {
+  if (sentences.length === 0) { showToast('error', 'Add at least one sentence first!'); return; }
+
+  // Only collect for sentences that don't have enough samples yet
+  const r0 = await fetch('/api/sentences/list');
+  const d0  = await r0.json();
+  const counts = d0.sample_counts || {};
+  const MIN_SAMPLES = 15;
+  const needsCollection = sentences.filter(s => (counts[s] || 0) < MIN_SAMPLES);
+
+  if (needsCollection.length === 0) {
+    showToast('info', '✅ All sentences already have enough samples! You can train now.');
+    return;
+  }
+
+  const btn = document.getElementById('collectBtn');
+  const status = document.getElementById('collectStatus');
+  btn.disabled = true;
+  status.style.display = 'block';
+  status.textContent = `Launching camera for ${needsCollection.length} sentence(s) that need samples...`;
+  try {
+    const r = await fetch('/api/launch/sentence_collector', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ sentences: needsCollection })
+    });
+    const d = await r.json();
+    if (d.status === 'ok') {
+      showToast('success', '🎥 ' + d.message);
+      status.textContent = '✅ Camera window open! Follow the on-screen instructions. Press R to record, SPACE to save each sample.';
+      status.style.color = 'var(--accent3)';
+    } else {
+      showToast('error', '❌ ' + d.message);
+      status.textContent = '❌ ' + d.message;
+      status.style.color = 'var(--danger)';
+    }
+  } catch(e) {
+    showToast('error', 'Error: ' + e.message);
+  }
+  setTimeout(() => btn.disabled = false, 5000);
+}
+
+// ── Data Summary ───────────────────────────────────
+async function refreshDataSummary() {
+  const el = document.getElementById('dataSummaryContent');
+  el.innerHTML = '<span style="color:var(--muted)">Checking...</span>';
+  try {
+    const r = await fetch('/api/data/status');
+    const d = await r.json();
+    if (!d.found || d.total_samples === 0) {
+      el.innerHTML = `<span style="color:var(--danger)">❌ No gesture data found. Complete Steps 1 & 2 first.</span>`;
+      return;
+    }
+    const rows = Object.entries(d.sample_counts || {}).map(([s, c]) => {
+      const ok = c >= 4;
+      return `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border);">
+        <span style="color:var(--text)">"${s}"</span>
+        <span style="color:${ok ? 'var(--accent3)' : 'var(--warn)'};font-family:\'Space Mono\',monospace;font-size:0.75rem">${c} sample${c!==1?'s':''} ${ok?'✓':'⚠ need more'}</span>
+      </div>`;
+    }).join('');
+    const ready = d.ready_to_train;
+    el.innerHTML = `
+      ${rows}
+      <div style="margin-top:10px;padding:10px;border-radius:8px;background:${ready ? 'rgba(16,185,129,0.08)' : 'rgba(245,158,11,0.08)'};border:1px solid ${ready ? 'rgba(16,185,129,0.3)' : 'rgba(245,158,11,0.3)'}">
+        ${ready
+          ? `<span style="color:var(--accent3)">✅ Ready to train! ${d.num_sentences} sentences, ${d.total_samples} total samples.</span>`
+          : `<span style="color:var(--warn)">⚠️ ${d.warning}</span>`}
+      </div>`;
+  } catch(e) {
+    el.innerHTML = `<span style="color:var(--danger)">Error checking data: ${e.message}</span>`;
+  }
+}
+
+// ── Training ───────────────────────────────────────
+async function startTraining() {
+  const btn = document.getElementById('trainBtn');
+  const log = document.getElementById('trainingLog');
+  const progress = document.getElementById('trainProgress');
+  const result = document.getElementById('trainResult');
+
+  // Pre-check data status first
+  btn.disabled = true;
+  btn.innerHTML = '⏳ Checking data...';
+  try {
+    const check = await fetch('/api/data/status');
+    const info  = await check.json();
+    if (!info.found || !info.ready_to_train) {
+      showToast('error', '❌ ' + (info.warning || 'Not enough data to train.'));
+      result.style.display = 'block';
+      result.innerHTML = `<div style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.3);border-radius:10px;padding:16px;color:var(--danger)">
+        ⚠️ <strong>Cannot train yet:</strong> ${info.warning || 'Please collect gesture samples for at least 2 sentences first.'}
+        <br><br>Currently collected: <strong>${info.num_sentences || 0}</strong> sentence(s) with <strong>${info.total_samples || 0}</strong> sample(s).
+        ${info.sentences && info.sentences.length ? '<br>Found: ' + info.sentences.map(s => `<em>"${s}"</em>`).join(', ') : ''}
+        <br><br>Go to <strong>Step 1</strong> and add more sentences, then <strong>Step 2</strong> to record their gestures.
+      </div>`;
+      btn.disabled = false;
+      btn.innerHTML = '⚡ Train Model';
+      return;
+    }
+    // Show what will be trained
+    showToast('info', `✅ Found ${info.num_sentences} sentences, ${info.total_samples} samples. Starting training!`);
+  } catch(e) {
+    // If check fails, proceed anyway
+  }
+
+  btn.innerHTML = '⏳ Training...';
+  log.className = 'training-log show';
+  progress.className = 'training-progress show';
+  log.innerHTML = '<div class="log-line">⚡ Initializing training...</div>';
+  result.style.display = 'none';
+
+  try {
+    const r = await fetch('/api/train/model', { method: 'POST' });
+    const d = await r.json();
+    if (d.status !== 'ok') {
+      showToast('error', d.message);
+      result.style.display = 'block';
+      result.innerHTML = `<div style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.3);border-radius:10px;padding:16px;color:var(--danger)">❌ ${d.message}</div>`;
+      btn.disabled = false;
+      btn.innerHTML = '⚡ Train Model';
+      return;
+    }
+    showToast('info', 'Training started! Watch the log below.');
+    pollTrainingStatus(btn, log, progress, result);
+  } catch(e) {
+    showToast('error', 'Error: ' + e.message);
+    btn.disabled = false;
+    btn.innerHTML = '⚡ Train Model';
+  }
+}
+
+function pollTrainingStatus(btn, log, progress, result) {
+  if (trainingInterval) clearInterval(trainingInterval);
+  let lastLen = 0;
+  trainingInterval = setInterval(async () => {
+    try {
+      const r = await fetch('/api/train/status');
+      const d = await r.json();
+      const newLines = d.log.slice(lastLen);
+      newLines.forEach(line => {
+        const cls = line.includes('Epoch') ? 'epoch' : line.includes('✓') || line.includes('TRAINING_COMPLETE') || line.includes('Best') ? 'done' : line.includes('Error') ? 'err' : '';
+        log.innerHTML += `<div class="log-line ${cls}">${line}</div>`;
+      });
+      lastLen = d.log.length;
+      log.scrollTop = log.scrollHeight;
+
+      if (d.done) {
+        clearInterval(trainingInterval);
+        btn.disabled = false;
+        btn.innerHTML = '⚡ Train Model';
+        progress.className = 'training-progress';
+        if (d.success) {
+          result.style.display = 'block';
+          result.innerHTML = `<div style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.3);border-radius:10px;padding:16px;color:var(--accent3)">✅ Training complete! Switch to the <strong>Test tab</strong> to try recognition.</div>`;
+          showToast('success', '🎉 Model trained successfully!');
+        } else {
+          result.style.display = 'block';
+          result.innerHTML = `<div style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.3);border-radius:10px;padding:16px;color:var(--danger)">❌ Training failed. Check the log above for errors.</div>`;
+        }
+      }
+    } catch(e) {}
+  }, 1500);
+}
+
+async function checkTrainStatus() {
+  try {
+    const r = await fetch('/api/train/status');
+    const d = await r.json();
+    showToast('info', d.running ? '⏳ Training in progress...' : d.done ? (d.success ? '✅ Training completed!' : '❌ Training failed') : '📭 No active training session');
+  } catch(e) {}
+}
+
+// ── Test mode ──────────────────────────────────────
+async function loadModelStatus() {
+  try {
+    const r = await fetch('/api/model/status');
+    const d = await r.json();
+    const content = document.getElementById('modelStatusContent');
+    const sub = document.getElementById('modelStatusSub');
+    const panel = document.getElementById('trainedPanel');
+    const launchBtn = document.getElementById('launchTestBtn');
+
+    if (d.trained) {
+      sub.textContent = `Model ready — ${d.count} sentences trained`;
+      content.innerHTML = `
+        <div class="acc-badge">
+          <div>
+            <div class="acc-value">${d.accuracy}%</div>
+            <div class="acc-label">ACCURACY</div>
+          </div>
+          <div style="width:1px;height:40px;background:var(--border)"></div>
+          <div>
+            <div style="font-size:1.4rem;font-weight:800;color:var(--accent)">${d.count}</div>
+            <div class="acc-label">SENTENCES</div>
+          </div>
+        </div>`;
+      
+      panel.style.display = 'block';
+      document.getElementById('trainedCount').textContent = d.count;
+      document.getElementById('trainedList').innerHTML = d.sentences.map((s,i) => `
+        <div class="trained-item">
+          <span class="ti-icon">💬</span>
+          <span class="ti-text">${s}</span>
+          <span class="ti-meta">GESTURE ${i+1}</span>
+        </div>`).join('');
+      
+      launchBtn.disabled = false;
+    } else {
+      sub.textContent = 'No trained model found';
+      content.innerHTML = `<div style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.2);border-radius:10px;padding:16px;color:var(--warn);font-size:0.85rem">
+        ⚠️ No trained model found. Go to the <strong>Train</strong> tab to collect samples and train the model first.
+      </div>`;
+      panel.style.display = 'none';
+      launchBtn.disabled = true;
+    }
+  } catch(e) {}
+}
+
+async function launchTest() {
+  const btn = document.getElementById('launchTestBtn');
+  const status = document.getElementById('testStatus');
+  btn.disabled = true;
+  status.style.display = 'block';
+  status.textContent = 'Launching recognizer window...';
+  try {
+    const r = await fetch('/api/launch/sentence_translator', { method: 'POST' });
+    const d = await r.json();
+    if (d.status === 'ok') {
+      showToast('success', '🚀 ' + d.message);
+      status.textContent = '✅ Sentence Recognizer launched! Check your desktop window.';
+      status.style.color = 'var(--accent3)';
+      document.getElementById('confCard').style.display = 'block';
+      startConfPoll();
+      // After 4 seconds, check crash log in case window closed silently
+      setTimeout(checkCrashLog, 4000);
+    } else {
+      showToast('error', '❌ ' + d.message);
+      status.textContent = '❌ ' + d.message;
+      status.style.color = 'var(--danger)';
+      if (d.message.includes('No trained model')) {
+        document.getElementById('unknownCard').classList.add('show');
+      }
+    }
+  } catch(e) {
+    showToast('error', e.message);
+  }
+  setTimeout(() => btn.disabled = false, 5000);
+}
+
+async function checkCrashLog() {
+  try {
+    const r = await fetch('/api/recognition/crashlog');
+    const d = await r.json();
+    if (d.log && d.log !== '(empty)' && d.log.includes('FAILED')) {
+      const status = document.getElementById('testStatus');
+      status.style.display = 'block';
+      status.style.color = 'var(--danger)';
+      status.innerHTML = `❌ Recognizer crashed on startup. Error log:<br>
+        <pre style="margin-top:8px;background:var(--surface);padding:12px;border-radius:8px;font-size:0.72rem;white-space:pre-wrap;overflow-x:auto;color:var(--danger)">${d.log}</pre>`;
+    }
+  } catch(e) {}
+}
+
+// ── Confidence meter polling ───────────────────────
+function startConfPoll() {
+  if (confPollInterval) clearInterval(confPollInterval);
+  confPollInterval = setInterval(async () => {
+    try {
+      const r = await fetch('/api/recognition/status');
+      if (!r.ok) return;
+      const d = await r.json();
+      if (d.scores) updateConfMeters(d.scores, d.last_sentence, d.last_conf);
+    } catch(e) {}
+  }, 800);
+}
+
+function updateConfMeters(scores, lastSentence, lastConf) {
+  const el = document.getElementById('confMeters');
+  const lastEl = document.getElementById('confLastSentence');
+  const sorted = Object.entries(scores).sort((a,b) => b[1]-a[1]);
+  el.innerHTML = sorted.map(([s, conf]) => {
+    const pct   = Math.round(conf * 100);
+    const color = pct >= 70 ? 'var(--accent3)' : pct >= 40 ? 'var(--warn)' : '#555';
+    return `
+    <div class="conf-meter-wrap">
+      <div class="conf-label">
+        <span>${s}</span>
+        <span style="color:${color};font-weight:700">${pct}%</span>
+      </div>
+      <div class="conf-bar-bg">
+        <div class="conf-bar" style="width:${pct}%;background:${color}"></div>
+      </div>
+    </div>`;
+  }).join('');
+  if (lastSentence) {
+    lastEl.textContent = `Last: "${lastSentence}" (${Math.round((lastConf||0)*100)}% confidence)`;
+  }
+}
+
+function teachUnknown() {
+  const val = document.getElementById('unknownSentenceInput').value.trim();
+  if (!val) { showToast('error', 'Enter the sentence first!'); return; }
+  sentences.push(val);
+  renderSentences();
+  document.getElementById('unknownSentenceInput').value = '';
+  document.getElementById('unknownCard').classList.remove('show');
+  switchTab('train');
+  showToast('info', `Added "${val}" to training list. Now collect gesture samples for it!`);
+}
+
+// ── Toast ──────────────────────────────────────────
+function showToast(type, msg) {
+  const t = document.getElementById('toast');
+  t.className = `toast show ${type}`;
+  const icons = { success:'✅', error:'❌', info:'ℹ️' };
+  t.innerHTML = `<span>${icons[type]||'ℹ️'}</span><span>${msg}</span>`;
+  setTimeout(() => t.classList.remove('show'), 5000);
+}
+
+// Init
+renderSentences();
+loadModelStatus();
+refreshDataSummary();
+loadSampleCounts();
+</script>
+</body>
+</html>
