@@ -1,4 +1,4 @@
-# SignAR — ASL Translator Web App
+# SignAR — Translator Web App
 
 A beautiful Flask web interface for your AR Sign Language Translator project.
 
